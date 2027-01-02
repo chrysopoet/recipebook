@@ -10,6 +10,15 @@ gates = ["chrysopoet/fit/verified-recipe-catalog-and-hybrid-kv/c1", "chrysopoet/
 
 # ---- next
 
+[[item]]
+id = "chrysopoet/fit/kv-cache-turboquant-metal4-roofline"
+horizon = "next"
+title = "Extend KV-cache roofline in poet-fit-calc and lab-arch to sub-4-bit TurboQuant and Metal 4 NA crossover"
+category = "experiment"
+design = "Grounded on materith/gpu/turboquant-kv-metal4-roofline (c62903e / ce9a25f, batch 20270101T162604-ccff, 267/267 runs on Apple M5 Pro Metal 4, H_q=32, H_kv=8/4, D=128): extend KvPrecision and AttentionHardware in poet-fit-calc and lab-arch to model sub-4-bit affine and TurboQuant formats (aff_q4, aff_q2, tq_2b, tq_3b, tq_4b, tq_2b_qjl, tq_3b_qjl), capturing (1) the Q=1 ALU dequantization wall for 1-bit QJL on M5 Pro (+29.6-35.3%, slower than FP16) vs pure-LUT tq_2b/tq_4b wins (1.15-1.18x FP16) and GQA 8:1 FP16 dominance, (2) deferred output-space inverse FWHT (1.41-1.52x over per-token R^T), (3) Metal 4 NA crossover Q*=8 for tq_3b_qjl (1.22x->4.75x at Q=64) vs Q* in (8,32] for FP16, and (4) explicit short-burst (<3 ms) GPU DVFS P-state bimodality risk flags."
+acceptance = "Both poet-fit-calc and lab-arch predict sub-4-bit TurboQuant and affine KV latency, ALU-vs-bandwidth regimes, Q* Metal 4 NA crossover, and <3 ms DVFS bimodality risk with <=10% MAPE, 100% directional accuracy across paired format/crossover checks, and 0.000 us cross-crate drift across the pinned Materith 20270101T162604-ccff cells, archived in poet-eval and published as a canonical v2 finding."
+evidence = ["materith/gpu/turboquant-kv-metal4-roofline@c62903e (batch 20270101T162604-ccff, 267/267 runs, Apple M5 Pro Metal 4)"]
+
 # ---- later
 
 [[item]]
@@ -36,15 +45,6 @@ horizon = "later"
 title = "Verify provenance before importing a profile"
 after = ["chrysopoet/fit/profile-signatures"]
 design = "Test a signed catalog against the model digest. Reject stale or mismatched facts and keep recommendations separate from measured overrides. Wait for a decision on the collector owner.\n"
-
-[[item]]
-id = "chrysopoet/fit/kv-cache-turboquant-metal4-roofline"
-horizon = "later"
-title = "Extend KV-cache roofline in poet-fit-calc and lab-arch to sub-4-bit TurboQuant and Metal 4 NA crossover"
-category = "experiment"
-design = "Grounded on materith/gpu/turboquant-kv-metal4-roofline (c62903e / ce9a25f, batch 20270101T162604-ccff, 267/267 runs on Apple M5 Pro Metal 4, H_q=32, H_kv=8/4, D=128): extend KvPrecision and AttentionHardware in poet-fit-calc and lab-arch to model sub-4-bit affine and TurboQuant formats (aff_q4, aff_q2, tq_2b, tq_3b, tq_4b, tq_2b_qjl, tq_3b_qjl), capturing (1) the Q=1 ALU dequantization wall for 1-bit QJL on M5 Pro (+29.6-35.3%, slower than FP16) vs pure-LUT tq_2b/tq_4b wins (1.15-1.18x FP16) and GQA 8:1 FP16 dominance, (2) deferred output-space inverse FWHT (1.41-1.52x over per-token R^T), (3) Metal 4 NA crossover Q*=8 for tq_3b_qjl (1.22x->4.75x at Q=64) vs Q* in (8,32] for FP16, and (4) explicit short-burst (<3 ms) GPU DVFS P-state bimodality risk flags."
-acceptance = "Both poet-fit-calc and lab-arch predict sub-4-bit TurboQuant and affine KV latency, ALU-vs-bandwidth regimes, Q* Metal 4 NA crossover, and <3 ms DVFS bimodality risk with <=10% MAPE, 100% directional accuracy across paired format/crossover checks, and 0.000 us cross-crate drift across the pinned Materith 20270101T162604-ccff cells, archived in poet-eval and published as a canonical v2 finding."
-evidence = ["materith/gpu/turboquant-kv-metal4-roofline@c62903e (batch 20270101T162604-ccff, 267/267 runs, Apple M5 Pro Metal 4)"]
 
 [[item]]
 id = "chrysopoet/fit/kv-cache-nsa-block-sparse-roofline"

@@ -1,0 +1,6 @@
+id = "2027-01-02-turboquant-kv-metal4-roofline-c1"
+date = "2027-01-02"
+rev = "5cd765939c0af338c7bca3b7431dd9b3c69a5087"
+claim = "chrysopoet/fit/turboquant-kv-metal4-roofline/c1"
+check = "command cargo test --quiet --locked --manifest-path Cargo.toml -p poet-fit-calc turboquant && cargo test --quiet --locked --manifest-path Cargo.toml -p poet-fit-consumer --test turboquant_roofline"
+status = "pass"
