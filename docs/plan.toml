@@ -8,13 +8,6 @@ title = "Verify external hardware recipe catalogs under co-execution and model h
 adr = "chrysopoet/fit/verified-recipe-catalog-and-hybrid-kv"
 gates = ["chrysopoet/fit/verified-recipe-catalog-and-hybrid-kv/c1", "chrysopoet/fit/verified-recipe-catalog-and-hybrid-kv/c2", "chrysopoet/fit/verified-recipe-catalog-and-hybrid-kv/c3"]
 
-[[goal]]
-id = "chrysopoet/fit/sliding-window-kv-read-and-mbu-mfu-roofline"
-title = "Model sliding-window KV-read bytes and dual MBU/MFU batch-sweep rooflines in poet-fit-calc"
-adr = "chrysopoet/fit/sliding-window-kv-read-and-mbu-mfu-roofline"
-after = ["chrysopoet/fit/verified-recipe-catalog-and-hybrid-kv"]
-gates = ["chrysopoet/fit/sliding-window-kv-read-and-mbu-mfu-roofline/c1"]
-
 # ---- next
 
 # ---- later
@@ -149,16 +142,5 @@ impact = "high"
 effort = "medium"
 design = "Re-verify proxy 24 GiB recipes (such as Qwen3.8-27B 3-bit MLX recipes reporting ~17.7 GiB peak GPU residency from 48 GiB proxy hosts) natively on a 24 GiB Apple Silicon host alongside concurrent poet-sandbox VM builds. Measure actual iogpu.wired_limit_mb headroom, macOS memory compressor onset, and decode retention to calibrate co-execution safety margins in poet-fit check."
 acceptance = "Interleaved poet-eval measurement records native 24 GiB solo vs co-executing sandbox/build memory residency, compressor/swap onset, and decode retention, verifies whether proxy headroom claims hold or fail, and publishes a canonical v2 finding."
-
-[[item]]
-id = "chrysopoet/fit/model-swa-kv-read-bytes-and-mbu-mfu-sweep"
-horizon = "later"
-title = "Extend poet-fit-calc::kv_decode with SSSL/SL sliding-window kv_read_bytes, piecewise prefill FLOPs, and MBU/MFU JSON-footer sweeps"
-delivers = ["chrysopoet/fit/sliding-window-kv-read-and-mbu-mfu-roofline/c1"]
-category = "feature"
-impact = "high"
-effort = "medium"
-design = "Informed by karpathy/nanochat (gpt.py tiled SSSL/SL sliding-window layers + scripts/infer_bench.py MBU/MFU roofline sweeps). Extend poet-fit-calc::kv_decode to model tiled sliding-window vs full-context layer patterns (final layer L), separating stored kv_bytes_per_token from per-decode-step kv_read_bytes(context_len) = sum(2*n_kv*head_dim*dtype_bytes*min(ctx, window_i)) and piecewise prefill FLOPs (w*(w+1)/2 + (N-w)*w). Emit dual MBU% (small-batch weight+KV bandwidth) and MFU% (prefill and large-batch compute) batch sweeps with a single-line JSON footer compatible with poet-fit record, maintaining zero external core deps."
-acceptance = "Offline unit tests verify exact dense equivalence (L-only), tiled SSSL/SL window-cap math, piecewise prefill FLOPs, MBU-to-MFU batch crossover, JSON-footer schema roundtrip, and 0.000 us / 0-byte cross-crate parity with lab-arch."
 
 # ---- inbox
