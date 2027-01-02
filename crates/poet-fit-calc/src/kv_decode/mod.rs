@@ -22,10 +22,17 @@
 //!   wall, deferred output-space inverse FWHT `R^T`, Metal 4 NA `Q*` crossover, and `< 3 ms` GPU
 //!   DVFS P-state bimodality risk (`materith/gpu/turboquant-kv-metal4-roofline`, batch
 //!   `20270101T162604-ccff`).
+//! - DeepSeek Native Sparse Attention (NSA) and per-head MoBA block-sparse Metal 4 rooflines
+//!   capturing the `S* ~= 8,192` Dense-NA crossover, `77%` routing-bound (`cmp + topk`) regime at
+//!   `S = 64k`, `5.09–10.78x` GQA-shared NA vs per-head MoBA SIMD advantage, `2.95–2.97x`
+//!   `B = 64 == BN` zero-`tgKV` cliff, `1.49–1.99x` Q4_0 sparse dequantization inversion, and
+//!   unfused split-block dominance over `slc + win + gate` fusion
+//!   (`materith/gpu/nsa-block-sparse-metal4-roofline`, batch `20270101T165610-7a62`).
 
 mod attention;
 mod decode;
 mod hybrid;
+mod nsa;
 mod swa;
 #[cfg(test)]
 mod tests;
@@ -34,6 +41,7 @@ mod turboquant;
 pub use attention::*;
 pub use decode::*;
 pub use hybrid::*;
+pub use nsa::*;
 pub use swa::*;
 pub use turboquant::*;
 
