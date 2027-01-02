@@ -52,11 +52,15 @@ impl KvQuantFormat {
         }
     }
 
-    /// Converts a decode roofline [`KvPrecision`] into its corresponding [`KvQuantFormat`].
+    /// Converts a decode roofline [`KvPrecision`] into its closest [`KvQuantFormat`] bucket for
+    /// dense/hybrid storage sizing.
     pub const fn from_kv_precision(precision: KvPrecision) -> Self {
         match precision {
             KvPrecision::Fp16 => Self::Fp16,
             KvPrecision::Int8PerHeadToken => Self::Int8PerHeadToken,
+            KvPrecision::AffQ4 | KvPrecision::Tq4b => Self::Q4_0,
+            KvPrecision::Tq3b | KvPrecision::Tq3bQjl => Self::Sub4Bit3BitG64,
+            KvPrecision::AffQ2 | KvPrecision::Tq2b | KvPrecision::Tq2bQjl => Self::Sub4Bit2BitG64,
         }
     }
 

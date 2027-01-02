@@ -1,4 +1,7 @@
-use super::{DecodeHardware, DecodeShape, KvDecodeError, KvPrecision};
+use super::{
+    estimate_turboquant_attention, DecodeHardware, DecodeShape, KvDecodeError, KvPrecision,
+    TurboQuantHardware, TurboQuantKernel, TurboQuantOptions,
+};
 
 /// Physical layout of the KV cache read by an attention kernel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -201,12 +204,15 @@ pub struct AttentionHardware {
     pub mpp_launch_overhead_us: f64,
     /// DRAM bytes moved per materialized score element in 3-pass `O(M * S)` attention (`16.0`).
     pub materialized_score_bytes_per_pair: f64,
+    /// Sub-4-bit affine and TurboQuant Metal 4 roofline calibration constants.
+    pub turboquant: TurboQuantHardware,
 }
 
 impl AttentionHardware {
     /// Apple M5 Pro 16-core Metal 4 GPU calibration grounded in `materith/gpu/kv-cache-attention`
-    /// (`20270101T001148-c74c`) and `materith/gpu/kv-cache-paged-and-prefill-attention`
-    /// (`20270101T105412-0aac`, `head_dim = 128`, `num_kv_heads = 8`, `gqa = 4`).
+    /// (`20270101T001148-c74c`), `materith/gpu/kv-cache-paged-and-prefill-attention`
+    /// (`20270101T105412-0aac`, `head_dim = 128`, `num_kv_heads = 8`, `gqa = 4`), and
+    /// `materith/gpu/turboquant-kv-metal4-roofline` (`20270101T162604-ccff`).
     pub const fn apple_m5_pro_calibrated() -> Self {
         Self {
             decode: DecodeHardware::apple_m5_pro_calibrated(),
@@ -222,6 +228,7 @@ impl AttentionHardware {
             mpp_slc_spill_compute_factor: 0.88,
             mpp_launch_overhead_us: 1.5,
             materialized_score_bytes_per_pair: 16.0,
+            turboquant: TurboQuantHardware::apple_m5_pro_calibrated(),
         }
     }
 
@@ -280,6 +287,7 @@ impl AttentionHardware {
                 "materialized_score_bytes_per_pair",
             ));
         }
+        self.turboquant.validate()?;
         Ok(())
     }
 }
@@ -612,6 +620,7 @@ struct PreparedAttentionHardware {
     inv_mpp_slc_spill: f64,
     mpp_launch_us: f64,
     materialized_score_bytes_per_pair: f64,
+    hw: AttentionHardware,
 }
 
 impl PreparedAttentionHardware {
@@ -641,6 +650,7 @@ impl PreparedAttentionHardware {
             inv_mpp_slc_spill: 1.0 / hw.mpp_slc_spill_compute_factor,
             mpp_launch_us: hw.mpp_launch_overhead_us,
             materialized_score_bytes_per_pair: hw.materialized_score_bytes_per_pair,
+            hw,
         }
     }
 
@@ -701,6 +711,55 @@ fn estimate_prepared(
         ));
     }
 
+    if precision.is_sub_4bit_or_turboquant() {
+        let tq_est = estimate_turboquant_attention(
+            shape,
+            precision,
+            TurboQuantKernel::SplitKvSimd,
+            TurboQuantOptions::default_optimized(),
+            prep.hw,
+        )?;
+        let paged_mult = match block_size_opt {
+            None => 1.0,
+            Some(b) => {
+                prep.scalar_paged_one_plus_base + prep.scalar_paged_per_block_overhead / (b as f64)
+            }
+        };
+        let memory_time_per_layer_us = tq_est.memory_time_per_layer_us * paged_mult;
+        let compute_time_per_layer_us = tq_est.compute_time_per_layer_us;
+        let (body_us, regime) = if compute_time_per_layer_us > memory_time_per_layer_us {
+            (
+                compute_time_per_layer_us,
+                AttentionRegime::ScalarSoftmaxRidge,
+            )
+        } else {
+            (
+                memory_time_per_layer_us,
+                AttentionRegime::ScalarMemoryBandwidth,
+            )
+        };
+        let estimated_per_layer_us = body_us + prep.hw.turboquant.simd_launch_overhead_us;
+        let inv_est = 1.0 / estimated_per_layer_us;
+        let kv_bytes_f = tq_est.kv_bytes_per_layer as f64;
+        let flops_f = tq_est.attention_flops_per_layer as f64;
+        return Ok(KvAttentionEstimate {
+            kernel,
+            precision,
+            layout,
+            access_path: PagedMppAccessPath::NotApplicable,
+            kv_bytes_per_layer: tq_est.kv_bytes_per_layer,
+            total_kv_bytes: tq_est.total_kv_bytes,
+            attention_flops_per_layer: tq_est.attention_flops_per_layer,
+            memory_time_per_layer_us,
+            compute_time_per_layer_us,
+            estimated_per_layer_us,
+            estimated_total_us: estimated_per_layer_us * (shape.layers as f64),
+            effective_bandwidth_gbps: kv_bytes_f * (inv_est * 1e-3),
+            effective_tflops: flops_f * (inv_est * 1e-6),
+            regime,
+        });
+    }
+
     let vec_bytes = match precision {
         KvPrecision::Fp16 => shape
             .head_dim
@@ -710,6 +769,7 @@ fn estimate_prepared(
             .head_dim
             .checked_add(2)
             .ok_or(KvDecodeError::Overflow("kv_vector_bytes"))?,
+        _ => unreachable!("sub-4-bit and TurboQuant precisions return above"),
     };
     let kv_bytes_per_layer = 2u64
         .checked_mul(shape.kv_heads)
@@ -753,6 +813,7 @@ fn estimate_prepared(
             let inv_ridge = match precision {
                 KvPrecision::Fp16 => prep.inv_fp16_ridge_e3,
                 KvPrecision::Int8PerHeadToken => prep.inv_int8_ridge_e3,
+                _ => unreachable!("sub-4-bit and TurboQuant precisions return above"),
             };
             let memory_time_per_layer_us = (kv_bytes_f * paged_mult) * inv_bw;
             let compute_time_per_layer_us = flops_f * inv_ridge;
