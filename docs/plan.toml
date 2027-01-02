@@ -10,15 +10,6 @@ gates = ["chrysopoet/fit/verified-recipe-catalog-and-hybrid-kv/c1", "chrysopoet/
 
 # ---- next
 
-[[item]]
-id = "chrysopoet/fit/kv-cache-nsa-block-sparse-roofline"
-horizon = "next"
-title = "Extend sparse-attention roofline in poet-fit-calc and lab-arch to DeepSeek NSA and MoBA on Metal 4"
-category = "experiment"
-design = "Grounded on materith/gpu/nsa-block-sparse-metal4-roofline (c76da6a / 7fedca5, batch 20270101T165610-7a62, 222/222 runs on Apple M5 Pro Metal 4, D=128, H_kv=4, g=4/8/16, S=4k..64k): extend poet-fit-calc and lab-arch sparse-attention roofline models to capture (1) DeepSeek NSA routing-bound regime (cmp + topk = 77% of latency at S=64k) with dense Metal 4 NA crossover at S*~=8,192 and 1.53x/2.15x/2.69x speedups at S=16k/32k/64k, (2) GQA-shared Metal 4 NA slc advantage over per-head MoBA SIMD (5.09-5.50x at Q=1, 10.78x at Q=16) and split-block sp=4/8 core utilization (2.93-3.35x), (3) the 2.95-2.97x zero-tgKV direct device slice cliff at B=64==BN (16 KiB VM page), (4) 1.49-1.99x Q4_0 sparse dequant penalty (capacity-only), and (5) unfused split-block dominance over slc+win+gate fusion across Q=1..64."
-acceptance = "Both poet-fit-calc and lab-arch predict NSA vs Dense Metal 4 NA crossover (S*~=8,192), routing-bound fraction, B=64==BN zero-tgKV cliff, Q4_0 sparse dequant penalty, and unfused vs fused regime across the pinned Materith 20270101T165610-7a62 cells with <=10% MAPE, 100% directional accuracy, and 0.000 us cross-crate drift, archived in poet-eval and published as a canonical v2 finding."
-evidence = ["materith/gpu/nsa-block-sparse-metal4-roofline@c76da6a (batch 20270101T165610-7a62, 222/222 runs, Apple M5 Pro Metal 4)"]
-
 # ---- later
 
 [[item]]
