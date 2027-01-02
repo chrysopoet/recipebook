@@ -28,8 +28,15 @@
 //!   `B = 64 == BN` zero-`tgKV` cliff, `1.49–1.99x` Q4_0 sparse dequantization inversion, and
 //!   unfused split-block dominance over `slc + win + gate` fusion
 //!   (`materith/gpu/nsa-block-sparse-metal4-roofline`, batch `20270101T165610-7a62`).
+//! - Metal 4 chunked-prefill and continuous-batching decode interference rooflines capturing the
+//!   `M_lin = C + B_d` tile-boundary spill cliff (`1.54–1.57x` aligned speedup via
+//!   `C_eff = C_budget - B_d`), `BM = 16` unified ragged vs `BM = 32` + Split-K attention
+//!   crossover, non-preemptible dual-queue `p99` ITL inflation and host-pacing `p50`/`p99`
+//!   decoupling, absence of SLC thrash, and single-queue tile-aligned Pareto dominance
+//!   (`materith/gpu/chunked-prefill-decode-interference-metal4`, batch `20270101T183334-fdac`).
 
 mod attention;
+mod chunked_prefill;
 mod decode;
 mod hybrid;
 mod nsa;
@@ -39,6 +46,7 @@ mod tests;
 mod turboquant;
 
 pub use attention::*;
+pub use chunked_prefill::*;
 pub use decode::*;
 pub use hybrid::*;
 pub use nsa::*;
