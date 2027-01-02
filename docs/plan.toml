@@ -10,6 +10,15 @@ gates = ["chrysopoet/fit/verified-recipe-catalog-and-hybrid-kv/c1", "chrysopoet/
 
 # ---- next
 
+[[item]]
+id = "chrysopoet/fit/chunked-prefill-decode-interference-roofline"
+horizon = "next"
+title = "Model Metal 4 tile-aligned chunked-prefill vs decode interference and ITL SLA Pareto frontier in poet-fit-calc and lab-arch"
+category = "experiment"
+design = "Grounded on materith/gpu/chunked-prefill-decode-interference-metal4 (materith/gpu#31 @ 976d648, tested rev 5702a19, batch 20270101T183334-fdac, 204/204 interleaved runs on Apple M5 Pro Metal 4, 100% FP64 parity <=2.66e-4, 0 swap; SLA-guarded cr8lab evolve g6-c6 +27.06% ABBA TTFT gain, holdout_ok=true): extend continuous-batching latency and admission rooflines in poet-fit-calc and lab-arch to capture (1) Metal 4 NA BM=32/64 tile-boundary spill cliffs where naive Sarathi M_lin=C+Bd hits +54.3% (8B: 113.97 vs 73.84 ms) / +57.1% (32B: 485.21 vs 308.92 ms) penalties and loses to serial chunking (-12.0% 8B / -5.9% 32B), whereas tile-aligned budgeting (C_eff=C_budget-Bd, M_lin=C_budget) amortizes 74.0% of the 37.88 ms decode step (+9.84 ms marginal decode cost on 64.00 ms solo prefill), (2) unified GQA-packed ragged NA (1.07-1.29x for Bd>=4, C<=60, S_p0=0) vs split attention crossover (1.63x Bd=1, 1.11x S_p0=2048, 1.23x C=252), (3) end-to-end ITL SLA Pareto frontier (tile-aligned C=32 71.76 ms p99 / 2,314.9 ms TTFT vs C=64 90.87 ms p99 / 1,450.7 ms TTFT vs monolithic 864.65 ms spike and strictly Pareto-dominated dual-queue CB preemption 105.04 ms p99), and (4) negligible (<1.7%) post-chunk SLC eviction."
+acceptance = "Both poet-fit-calc and lab-arch predict Metal 4 NA tile-aligned vs unaligned spill cliffs, unified vs split ragged-attention crossover, single-queue tile-aligned ITL SLA Pareto frontier over dual-queue CB preemption, and <1.7% SLC eviction across pinned Materith 20270101T183334-fdac cells with <=10% MAPE, 100% directional accuracy, and 0.000 us cross-crate drift, archived in poet-eval and published as a canonical v2 finding."
+evidence = ["materith/gpu/chunked-prefill-decode-interference-metal4@5702a19 (batch 20270101T183334-fdac, 204/204 runs, Apple M5 Pro Metal 4, evolve g6-c6 +27.06% ABBA)"]
+
 # ---- later
 
 [[item]]
@@ -81,15 +90,6 @@ category = "experiment"
 design = "Grounded on ordinith/coreml/moe-grouped-qmm-dispatch-policy (ordinith/coreml#52 @ 8a415c1, tested rev c7d53f5, batch 20270101T182036-e314) and materith/gpu/moe-metal4-grouped-qmm-roofline (493c712, batch 20270101T153638-a9e0 on Apple M5 Pro Metal 4, E=64..128, topK=8, K=2048, N=768..1536): extend sparse MoE dispatch and memory-roofline models in poet-fit-calc and lab-arch to capture (1) mean_tok < 4.0 zero-sort direct-indexed SIMD GEMV dominance (3.24x over Metal 4 NA at M=1 on 16L rotating 855 MiB LPDDR5X vs 1.15x 1L SLC mirage), (2) GPU-indirect Metal 4 NA crossover for mean_tok >= 4.0 (1.22x at M=32, 2.19x at M=64, 3.63x at M=128, 6.60x over host-readback CPU loop), (3) OCP MXFP4 32B tg_lut speedup (3.05x decode / 1.46x prefill vs FP16; refusing bit-ALU), and (4) Zipfian alpha=1.5 skew-safe BM=32 (1.73x over BM=64) and skewTileBm=16 (+1.08x) without crediting negative descending worklist swizzling (0.98x on 16-core UMA)."
 acceptance = "Both poet-fit-calc and lab-arch predict sparse MoE SIMD-vs-NA mean_tok=4.0 crossover, rotating LPDDR5X vs 1L SLC mirage, MXFP4 tg_lut vs FP16/bit-ALU ratios, and Zipfian skew BM=32/skewTileBm=16 scaling with <=10% MAPE, 100% directional accuracy, and 0.000 us cross-crate drift across pinned Ordinith/Materith cells, archived in poet-eval and published as a canonical v2 finding."
 evidence = ["ordinith/coreml/moe-grouped-qmm-dispatch-policy@8a415c1 (batch 20270101T182036-e314, Apple M5 Pro Metal 4)", "materith/gpu/moe-metal4-grouped-qmm-roofline@493c712 (batch 20270101T153638-a9e0, Apple M5 Pro Metal 4)"]
-
-[[item]]
-id = "chrysopoet/fit/chunked-prefill-decode-interference-roofline"
-horizon = "later"
-title = "Model Metal 4 tile-aligned chunked-prefill vs decode interference and ITL SLA Pareto frontier in poet-fit-calc and lab-arch"
-category = "experiment"
-design = "Grounded on materith/gpu/chunked-prefill-decode-interference-metal4 (materith/gpu#31 @ 976d648, tested rev 5702a19, batch 20270101T183334-fdac, 204/204 interleaved runs on Apple M5 Pro Metal 4, 100% FP64 parity <=2.66e-4, 0 swap; SLA-guarded cr8lab evolve g6-c6 +27.06% ABBA TTFT gain, holdout_ok=true): extend continuous-batching latency and admission rooflines in poet-fit-calc and lab-arch to capture (1) Metal 4 NA BM=32/64 tile-boundary spill cliffs where naive Sarathi M_lin=C+Bd hits +54.3% (8B: 113.97 vs 73.84 ms) / +57.1% (32B: 485.21 vs 308.92 ms) penalties and loses to serial chunking (-12.0% 8B / -5.9% 32B), whereas tile-aligned budgeting (C_eff=C_budget-Bd, M_lin=C_budget) amortizes 74.0% of the 37.88 ms decode step (+9.84 ms marginal decode cost on 64.00 ms solo prefill), (2) unified GQA-packed ragged NA (1.07-1.29x for Bd>=4, C<=60, S_p0=0) vs split attention crossover (1.63x Bd=1, 1.11x S_p0=2048, 1.23x C=252), (3) end-to-end ITL SLA Pareto frontier (tile-aligned C=32 71.76 ms p99 / 2,314.9 ms TTFT vs C=64 90.87 ms p99 / 1,450.7 ms TTFT vs monolithic 864.65 ms spike and strictly Pareto-dominated dual-queue CB preemption 105.04 ms p99), and (4) negligible (<1.7%) post-chunk SLC eviction."
-acceptance = "Both poet-fit-calc and lab-arch predict Metal 4 NA tile-aligned vs unaligned spill cliffs, unified vs split ragged-attention crossover, single-queue tile-aligned ITL SLA Pareto frontier over dual-queue CB preemption, and <1.7% SLC eviction across pinned Materith 20270101T183334-fdac cells with <=10% MAPE, 100% directional accuracy, and 0.000 us cross-crate drift, archived in poet-eval and published as a canonical v2 finding."
-evidence = ["materith/gpu/chunked-prefill-decode-interference-metal4@5702a19 (batch 20270101T183334-fdac, 204/204 runs, Apple M5 Pro Metal 4, evolve g6-c6 +27.06% ABBA)"]
 
 [[item]]
 id = "chrysopoet/fit/w4a8-int8-metal4-na-roofline"
