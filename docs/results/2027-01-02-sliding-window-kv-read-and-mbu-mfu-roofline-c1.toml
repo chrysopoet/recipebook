@@ -1,0 +1,6 @@
+id = "2027-01-02-sliding-window-kv-read-and-mbu-mfu-roofline-c1"
+date = "2027-01-02"
+rev = "b7d747f47478629c77ad9d70cefc371df709ff6e"
+claim = "chrysopoet/fit/sliding-window-kv-read-and-mbu-mfu-roofline/c1"
+check = "command cargo test --quiet --locked --manifest-path Cargo.toml -p poet-fit-calc swa && cargo test --quiet --locked --manifest-path Cargo.toml -p poet-fit-consumer --test swa_roofline && cargo test --quiet --locked --manifest-path Cargo.toml -p poet-fit-cli --test swa_record_footer"
+status = "pass"

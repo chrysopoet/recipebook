@@ -487,3 +487,202 @@ fn hybrid_kv_decode_matches_dense_zero_drift_and_rejects_invalid_splits() {
         Err(KvDecodeError::Zero("sequences"))
     );
 }
+
+#[test]
+fn swa_window_patterns_tile_and_force_final_full_context_layer() {
+    let sssl_12 = WindowPattern::tiled(12, "SSSL", 1_024).expect("valid pattern");
+    assert_eq!(sssl_12.expanded_pattern(), "SSSLSSSLSSSL");
+    assert_eq!(sssl_12.short_window_layers(), 9);
+    assert_eq!(sssl_12.full_context_layers(), 3);
+    assert_eq!(sssl_12.window_size(), Some(1_024));
+    assert!(sssl_12.final_layer_is_full());
+    assert!(!sssl_12.is_dense());
+
+    // Non-multiple layer count still forces the final layer to `L`.
+    let sssl_10 = WindowPattern::tiled(10, "sssl", 512).expect("valid pattern");
+    assert_eq!(sssl_10.pattern_code(), "SSSL");
+    assert_eq!(sssl_10.expanded_pattern(), "SSSLSSSLSL");
+    assert_eq!(sssl_10.short_window_layers(), 7);
+    assert_eq!(sssl_10.full_context_layers(), 3);
+    assert!(sssl_10.final_layer_is_full());
+
+    let sl_8 = WindowPattern::tiled(8, "SL", 2_048).expect("valid pattern");
+    assert_eq!(sl_8.expanded_pattern(), "SLSLSLSL");
+    assert_eq!(sl_8.short_window_layers(), 4);
+    assert_eq!(sl_8.full_context_layers(), 4);
+
+    let ssl_9 = WindowPattern::tiled(9, "SSL", 1_024).expect("valid pattern");
+    assert_eq!(ssl_9.expanded_pattern(), "SSLSSLSSL");
+    assert_eq!(ssl_9.short_window_layers(), 6);
+    assert_eq!(ssl_9.full_context_layers(), 3);
+
+    // Dense L-only pattern ignores window_size and reports is_dense() == true.
+    let dense_32 = WindowPattern::tiled(32, "L", 0).expect("dense L pattern");
+    assert!(dense_32.is_dense());
+    assert_eq!(dense_32.window_size(), None);
+    assert_eq!(dense_32.short_window_layers(), 0);
+    assert_eq!(dense_32.full_context_layers(), 32);
+    assert_eq!(dense_32, WindowPattern::dense(32).expect("dense"));
+
+    // Single-layer S forced to L becomes dense.
+    let single = WindowPattern::tiled(1, "S", 256).expect("single layer forced L");
+    assert!(single.is_dense());
+    assert_eq!(single.expanded_pattern(), "L");
+
+    // Negative controls.
+    assert_eq!(
+        WindowPattern::tiled(0, "SSSL", 1_024),
+        Err(KvDecodeError::Zero("layers"))
+    );
+    assert_eq!(
+        WindowPattern::tiled(8, "", 1_024),
+        Err(KvDecodeError::UnsupportedCombination(
+            "empty_window_pattern"
+        ))
+    );
+    assert_eq!(
+        WindowPattern::tiled(8, "SSXL", 1_024),
+        Err(KvDecodeError::UnsupportedCombination(
+            "invalid_window_pattern_char"
+        ))
+    );
+    assert_eq!(
+        WindowPattern::tiled(8, "SSSL", 0),
+        Err(KvDecodeError::Zero("window_size"))
+    );
+}
+
+#[test]
+fn swa_kv_read_bytes_separates_stored_from_active_and_matches_dense_zero_drift() {
+    let hw_decode = DecodeHardware::apple_m5_pro_calibrated();
+    // 32 layers, 32 Q heads, 8 KV heads, head_dim 128, FP16 -> 4096 B/layer/tok, 131072 B/tok stored.
+    let dense_shape = SwaAttentionShape::new(
+        WindowPattern::dense(32).expect("dense"),
+        32,
+        8,
+        128,
+        KvQuantFormat::Fp16,
+        16_000_000_000,
+        16_000_000_000,
+    );
+    for seq_len in [512, 4_096, 32_768] {
+        let acct = estimate_swa_kv_accounting(&dense_shape, seq_len).expect("dense accounting");
+        let baseline = estimate_kv_decode(
+            DecodeShape::new(32, 32, 8, 128, seq_len),
+            KvPrecision::Fp16,
+            hw_decode,
+        )
+        .expect("baseline decode");
+        assert_eq!(acct.kv_bytes_per_layer_per_token, 4_096);
+        assert_eq!(acct.stored_kv_bytes_per_token, 131_072);
+        assert_eq!(acct.kv_read_bytes, baseline.total_kv_bytes);
+        assert_eq!(acct.dense_kv_read_bytes, baseline.total_kv_bytes);
+        assert_eq!(acct.kv_read_saved_bytes, 0);
+        assert!((acct.kv_read_reduction_ratio - 1.0).abs() < 1e-12);
+    }
+
+    // SSSL (24 S + 8 L) with window = 1024:
+    let sssl_shape = SwaAttentionShape::new(
+        WindowPattern::tiled(32, "SSSL", 1_024).expect("SSSL"),
+        32,
+        8,
+        128,
+        KvQuantFormat::Fp16,
+        16_000_000_000,
+        16_000_000_000,
+    );
+    // Below window (ctx = 512 <= 1024): active reads equal dense reads.
+    let below = estimate_swa_kv_accounting(&sssl_shape, 512).expect("below window");
+    assert_eq!(below.stored_kv_bytes_per_token, 131_072);
+    assert_eq!(below.kv_read_bytes, below.dense_kv_read_bytes);
+    assert_eq!(below.kv_read_saved_bytes, 0);
+
+    // Beyond window (ctx = 16384 = 16 * 1024):
+    // 8 full layers read 16384 tokens, 24 short layers cap at 1024 tokens.
+    // Expected active tokens across layers = 8*16384 + 24*1024 = 131072 + 24576 = 155648.
+    // Active KV read bytes = 155648 * 4096 = 637_534_208 B (vs dense 2_147_483_648 B = 0.296875x).
+    let beyond = estimate_swa_kv_accounting(&sssl_shape, 16_384).expect("beyond window");
+    assert_eq!(beyond.stored_kv_bytes_per_token, 131_072);
+    assert_eq!(beyond.full_context_kv_bytes_per_token, 32_768);
+    assert_eq!(beyond.short_window_kv_bytes_per_token, 98_304);
+    assert_eq!(beyond.kv_read_bytes, 637_534_208);
+    assert_eq!(beyond.dense_kv_read_bytes, 2_147_483_648);
+    assert_eq!(beyond.kv_read_saved_bytes, 1_509_949_440);
+    assert!((beyond.kv_read_reduction_ratio - (155_648.0 / 524_288.0)).abs() < 1e-12);
+    assert!(beyond.effective_kv_bytes_per_token < beyond.stored_kv_bytes_per_token as f64);
+}
+
+#[test]
+fn swa_piecewise_prefill_flops_and_dual_mbu_mfu_batch_crossover() {
+    // 12-layer SSSL model with window=1024, 16 Q heads, 4 KV heads, head_dim=128.
+    let sssl = SwaAttentionShape::new(
+        WindowPattern::tiled(12, "SSSL", 1_024).expect("SSSL"),
+        16,
+        4,
+        128,
+        KvQuantFormat::Fp16,
+        2_000_000_000, // 2 GB weights (e.g. 1B FP16 or 4B 4-bit)
+        8_000_000_000, // 8 GFLOP/tok non-attention (4B active params)
+    );
+
+    // Piecewise prefill knot check:
+    // At N = 1024 (== window): SWA == dense (0 savings).
+    let at_knot = estimate_swa_prefill_flops(&sssl, 1_024).expect("at knot");
+    assert_eq!(at_knot.full_layer_attended_pairs, 1_024 * 1_025 / 2);
+    assert_eq!(at_knot.swa_attention_flops, at_knot.dense_attention_flops);
+    assert_eq!(at_knot.attention_flops_saved, 0);
+
+    // At N = 4096 (> window = 1024):
+    // Full layer pairs = 4096 * 4097 / 2 = 8_390_656
+    // Short layer pairs = 1024 * 1025 / 2 + (4096 - 1024) * 1024 = 524_800 + 3_145_728 = 3_670_528
+    // 3 full + 9 short => total pairs = 3 * 8_390_656 + 9 * 3_670_528 = 25_171_968 + 33_034_752 = 58_206_720
+    let above = estimate_swa_prefill_flops(&sssl, 4_096).expect("above window");
+    assert_eq!(above.full_layer_attended_pairs, 8_390_656);
+    assert_eq!(above.total_attended_pairs_per_head, 58_206_720);
+    assert_eq!(above.dense_attended_pairs_per_head, 12 * 8_390_656);
+    assert_eq!(above.swa_attention_flops, 4 * 16 * 128 * 58_206_720);
+    assert!(above.attention_flops_savings_fraction > 0.42);
+
+    // Dual MBU%/MFU% batch sweep on Apple M5 Pro (245 GB/s, 16 TFLOP/s, ridge ~65.31 FLOP/B).
+    let hw = RooflineHardware::apple_m5_pro_calibrated();
+    let report =
+        evaluate_swa_batch_sweep(&sssl, 8_192, &[1, 4, 16, 32, 64, 128], hw).expect("sweep");
+    assert_eq!(report.points.len(), 6);
+    assert_eq!(
+        report.points[0].regime,
+        RooflineRegime::MemoryBandwidthBound
+    );
+    assert!((report.points[0].mbu_pct - 100.0).abs() < 1e-9);
+    assert!(report.points[0].mfu_pct < 15.0);
+
+    let crossover = report
+        .crossover_batch
+        .expect("SWA at 8K context must cross into compute-bound regime");
+    assert_eq!(crossover, 35);
+    assert_eq!(report.first_compute_bound_batch_in_sweep, Some(64));
+    let last = report.points.last().expect("non-empty sweep");
+    assert_eq!(last.regime, RooflineRegime::ComputeBound);
+    assert!((last.mfu_pct - 100.0).abs() < 1e-9);
+    assert!(last.mbu_pct < 100.0);
+    assert_eq!(report.prefill.regime, RooflineRegime::ComputeBound);
+    assert!((report.prefill.mfu_pct - 100.0).abs() < 1e-9);
+
+    // Single-line JSON footer and summary contain zero embedded newlines.
+    let model = poet_fit::ModelId::parse(&"a".repeat(64)).expect("valid model id");
+    let ctx = SwaRecordContext::new(
+        model,
+        "poet-fit-calc",
+        "0.1.0",
+        "apple-m5-pro",
+        1_735_800_000_000,
+    );
+    let footer = report
+        .decode_record_json_footer(1, &ctx)
+        .expect("valid footer");
+    assert!(!footer.contains('\n'));
+    assert!(footer.starts_with("{\"model\":\"aaaa"));
+    assert!(footer.contains("\"fact\":\"generation_tokens_per_second\""));
+    let summary = report.summary_json_line();
+    assert!(!summary.contains('\n'));
+    assert!(summary.contains("\"pattern\":\"SSSL\""));
+}

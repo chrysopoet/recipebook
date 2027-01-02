@@ -13,16 +13,22 @@
 //! - Hybrid full-attention vs linear/GDN/SSM layer-split KV-cache sizing and quantization bounds,
 //!   separating compressible full-attention KV bytes from incompressible fixed recurrent state so
 //!   INT8, Q4, and sub-4-bit KV compression savings are credited strictly to full-attention layers.
+//! - Sliding-window attention (SWA) vs full-context tiled layer patterns (`SSSL`, `SL`, `SSL`,
+//!   dense `L`), separating stored `kv_bytes_per_token` from active decode-step `kv_read_bytes`,
+//!   exact piecewise prefill attention FLOPs, dual MBU%/MFU% batch-sweep rooflines, and single-line
+//!   JSON footers accepted verbatim by `poet-fit record`.
 
 mod attention;
 mod decode;
 mod hybrid;
+mod swa;
 #[cfg(test)]
 mod tests;
 
 pub use attention::*;
 pub use decode::*;
 pub use hybrid::*;
+pub use swa::*;
 
 /// Storage precision of a layer's key/value cache.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
