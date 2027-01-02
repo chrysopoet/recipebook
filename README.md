@@ -10,7 +10,7 @@ Stage: public.
 
 ## Why poet-fit
 
-- **Predicts RAM and KV-cache fit before loading.** `poet-fit check` and `poet-fit fit` (via [`poet-fit-calc`](crates/poet-fit-calc/README.md)) size weights, KV cache, recurrent state, and engine buffers for llama.cpp and MLX against your machine or `--budget`, with actionable suggestions when a budget is exceeded or tight.
+- **Predicts RAM, KV-cache fit, and decode rooflines before loading.** `poet-fit check` and `poet-fit fit` (via [`poet-fit-calc`](crates/poet-fit-calc/README.md)) size weights, KV cache, recurrent state, and engine buffers for llama.cpp and MLX against your machine or `--budget`—and model dense, hybrid linear/full-attention, sliding-window (SWA with MBU/MFU batch crossovers), sub-4-bit/TurboQuant, and block-sparse (DeepSeek NSA / MoBA) decode rooflines.
 - **Facts come directly from the model file.** Size, architecture, trained context, cache bytes per token, and chat-template flags are read from GGUF headers and MLX configs without loading weights.
 - **GGUF files and MLX folders share one model.** Both formats emit the same facts and fit breakdown, so callers never special-case the file layout.
 - **Measured speeds keep their conditions.** Measurements record engine, version, machine, cache type, and context; lookups return the newest exact match, with recommended profiles importable as an intermediate layer.
