@@ -12,9 +12,6 @@ Stage: public.
 - `chrysopoet/fit/turboquant-kv-metal4-roofline` [product]: Sub-4-Bit Affine and TurboQuant Metal 4 KV-Cache Roofline — Implemented (`2027-01-02`), grounded in pinned Materith hardware evidence (`materith/gpu/turboquant-kv-metal4-roofline`, rev `c62903e`, batch `20270101T162604-ccff`, 267/267 int...
 - `chrysopoet/fit/verified-recipe-catalog-and-hybrid-kv` [product]: Verified External Recipe Catalogs and Hybrid Linear/Full-Attention KV Sizing — `poet-fit` resolves model facts across file, recommended, and measured layers, and `poet-fit-calc` models dense transformer KV-cache decode rooflines. External hardware catalogs...
 
-## Plan
-- Ready: chrysopoet/fit/kv-cache-turboquant-metal4-roofline
-
 ## Open Questions
 - Q1, Q2
 
