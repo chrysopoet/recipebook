@@ -1,0 +1,6 @@
+id = "2027-01-02-nsa-block-sparse-metal4-roofline-c1"
+date = "2027-01-02"
+rev = "144ad63a72de53cef9bba1465ad5ba6bbe662a2e"
+claim = "chrysopoet/fit/nsa-block-sparse-metal4-roofline/c1"
+check = "command cargo test --quiet --locked --manifest-path Cargo.toml -p poet-fit-consumer --test nsa_roofline"
+status = "pass"
