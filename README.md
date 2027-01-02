@@ -62,7 +62,7 @@ poet-fit show model.gguf --engine llama.cpp --machine m5 --context 4096
 
 ## Explore further
 
-- **Go further:** pair pre-load checks with [ordinith/velis](https://github.com/ordinith/velis) (`velis budget`) for live RAM and disk admission control, and browse runnable recipes in [chrysopoet/examples](https://github.com/chrysopoet/examples).
+- **Go further:** pair pre-load checks with [ordinith/order](https://github.com/ordinith/order) (`order budget`) for live RAM and disk admission control, and browse runnable recipes in [chrysopoet/examples](https://github.com/chrysopoet/examples).
 - **Explain & inspect:** pass `--inspect` to read without touching the store, `--refresh` after in-place edits, or `--explain` on `show`, `check`, and `fit` to trace every input and precedence step.
 - **Recommended profiles:** preview and apply signed or publisher profiles safely with `poet-fit import --input profile.json --dry-run --json > preview.json` followed by `poet-fit import --input profile.json --expect preview.json`.
 - **Commands, schema & crates:** run `poet-fit --help` and `poet-fit schema`, explore the architecture in [`docs/adr/`](docs/adr/) (starting with [model-facts](docs/adr/model-facts.md)), or read per-crate docs in [`crates/`](crates/).
